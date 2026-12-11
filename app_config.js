@@ -9,12 +9,12 @@ const config = {
   name,
   version,
   majorVersion,
-  commit: process.argv[4] || "local",
+  commit: process.env.GIT_COMMIT || process.argv[4] || "local",
   environment: process.env.NODE_ENV || process.argv[2] || "local",
   server: {
     // configurações do servidor
     path: `/v${majorVersion}`,
-    port: process.argv[3] || 8089,
+    port: Number(process.env.PORT) || Number(process.argv[3]) || 8089,
     checkOrigin: origin => true,
     devURL: process.env.DEV_URL,
     prodURL: process.env.PROD_URL,
