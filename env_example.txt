@@ -15,6 +15,8 @@ NODE_ENV=dev
 PORT=8089
 LOG_LEVEL=info
 TIMEZONE=America/Sao_Paulo
+# Documentação (Swagger UI) em /v1/docs: sempre ligada em dev, local e test. Em prod, só com "true".
+# SWAGGER_ENABLED=true
 
 # Server URL settings
 PROD_URL="https://api.teatromusicadosp.com.br"

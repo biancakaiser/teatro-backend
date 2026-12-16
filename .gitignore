@@ -60,9 +60,6 @@ typings/
 # backup files
 *.bak
 
-# api documentation
-apidoc
-
 #Google key
 *key_*.json
 google_key_*.json

@@ -8,7 +8,10 @@ const RateLimit = require("express-rate-limit");
 const moment = require("moment");
 
 
-const { wrapAsync, validateRequest } = require("./middleware");
+const { wrapAsync, validateRequest, describeRoute } = require("./middleware");
+const {
+	text, number, object, arrayOf, extend,
+} = require("../swagger/helpers");
 const { getConnection } = require("../core/database.js");
 const { JoiEntityId } = require("../core/utils/general.js");
 
@@ -23,22 +26,68 @@ routes.use(new RateLimit({
 
 module.exports = routes;
 
-/**
- * @api {post} /search/presentations Busca espetáculos
- * @apiName presentations
- * @apiGroup Search
- * @apiParam {String} playName Nome da peça
- * @apiParam {String} dateStart Data de início da busca *não implementado
- * @apiParam {String} dateEnd Data de término da busca *não implementado
- * @apiParam {Number} theaterId Id do teatro
- * @apiParam {Number} companyId Id da companhia
- * @apiParam {Number} playGenreId Id do gênero da peça
- * @apiParam {Number} settingGenreId Id do gênero da montagem
- * @apiParam {Number} playId Id da peça
- *
- * @apiSuccess {Object[]} presentations Lista de espetáculos
- */
-routes.post("/presentations", validateRequest({
+routes.post("/presentations", describeRoute({
+	summary: "Busca apresentações",
+	description: "Os filtros são opcionais e se somam; só `page` é obrigatório. Cada página considera até 1000 peças.",
+	params: {
+		playName: "Nome da peça, ou parte dele",
+		companyName: "Nome da companhia, ou parte dele",
+		dateStart: "Apresentações a partir desta data",
+		dateEnd: "Apresentações até esta data",
+		theaterId: "ID do teatro",
+		companyId: "ID da companhia",
+		playGenreId: "ID do gênero da peça",
+		settingGenreId: "ID do gênero da montagem (aceito, mas ainda não filtra)",
+		playId: "ID da peça",
+		languageId: "ID do idioma da montagem",
+		companyNationalityId: "ID da nacionalidade da companhia",
+		playNationalityId: "ID da nacionalidade da peça",
+		settingKind: "Tipo da montagem: COMPLETE, SESSIONS ou STATE_SCREEN",
+		page: "Página de resultados, a partir de 1",
+		playAuthorPersonId: "ID da pessoa autora da peça",
+		playAdaptorPersonId: "ID da pessoa adaptadora da peça",
+		playTranslatorPersonId: "ID da pessoa tradutora da peça",
+		musicAuthorPersonId: "ID da pessoa autora da música",
+		musicArrangerPersonId: "ID da pessoa responsável pelo arranjo musical",
+	},
+	example: { playName: "Malandro", page: 1 },
+	response: {
+		total: number("Total de apresentações encontradas"),
+		companyCount: number("Total de companhias"),
+		allPresentations: number("Soma das sessões de todas as apresentações"),
+		page: number("Página atual"),
+		totalPages: number("Total de páginas"),
+		presentations: arrayOf(object({
+			playId: number("ID da peça"),
+			playName: text("Nome da peça"),
+			playNationality: text("Nacionalidade da peça"),
+			playLanguage: text("Idioma da peça"),
+			playGenre: text("Gênero da peça"),
+			playVisible: number("Visibilidade da peça"),
+			companyId: number("ID da companhia"),
+			companyName: text("Nome da companhia"),
+			companyNationality: text("Nacionalidade da companhia"),
+			settingId: number("ID da montagem"),
+			year: text("Ano da montagem"),
+			language: text("Idioma da montagem"),
+			kind: text("Tipo da montagem"),
+			settingAdapter: text("IDs das pessoas adaptadoras, separados por vírgula"),
+			settingTranslator: text("IDs das pessoas tradutoras, separados por vírgula"),
+			presentationId: number("ID da apresentação"),
+			presentationDate: text("Data da apresentação", { format: "date-time" }),
+			sessionsNumber: number("Número de sessões"),
+			theaterName: text("Nome do teatro"),
+			theaterId: number("ID do teatro"),
+			conceptions: arrayOf(object({
+				name: text("Nome artístico da pessoa"),
+				role: text("Função"),
+				personId: { oneOf: [{ type: "number" }, { type: "string" }], description: "ID da pessoa" },
+				visible: { oneOf: [{ type: "number" }, { type: "string" }], description: "Visibilidade da pessoa" },
+			})),
+		})),
+		allPlays: number("Total de peças"),
+	},
+}), validateRequest({
 	playName: Joi.string().max(255).allow(""),
 	companyName: Joi.string().max(255).allow(""),
 	dateStart: Joi.date().allow(null),
@@ -315,18 +364,28 @@ routes.post("/presentations", validateRequest({
 }));
 
 
-/**
- * @api {post} /search/people Busca pessoas
- * @apiName people
- * @apiGroup Search
- * @apiParam {String} personName Nome da pessoa
- * @apiParam {String} gender Gênero da pessoa
- * @apiParam {String} race Etnia da pessoa
- * @apiParam {Number} roleId Id do cargo principal
- * @apiParam {String} expertiseId Id do cargo de expertise
- * @apiSuccess {Object[]} people Lista de pessoas encontradas
- */
-routes.post("/people", validateRequest({
+routes.post("/people", describeRoute({
+	summary: "Busca pessoas",
+	params: {
+		personName: "Nome artístico ou civil, ou parte dele. Envie `\"\"` para não filtrar por nome",
+		gender: "Gênero: M, F ou O",
+		race: "Raça: BRANCA, PRETA, AMARELA, PARDA ou INDIGENA",
+		roleId: "ID da profissão principal",
+		expertise: "Função desempenhada",
+		nationalityId: "ID da nacionalidade",
+	},
+	example: { personName: "Bibi" },
+	response: {
+		people: arrayOf(extend("Person", {
+			role: text("Nome da profissão principal"),
+			nationality: text("Nome da nacionalidade"),
+			jobs: arrayOf({ type: "string" }, "Funções em companhias, teatros e peças"),
+			conceptions: text("Funções em peças, separadas por `|`"),
+			jobsIds: arrayOf({ type: "number" }, "IDs das funções em companhias"),
+			theaterResponsibilities: text("Responsabilidades em teatros, separadas por `|`"),
+		})),
+	},
+}), validateRequest({
 	personName: Joi.string().max(255).allow(""),
 	gender: Joi.string().max(1).allow(""),
 	race: Joi.string().max(20).allow(""),

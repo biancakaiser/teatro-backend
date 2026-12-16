@@ -10,7 +10,13 @@ const Company = require("../_model/company.model.js");
 const Person = require("../_model/person.model.js");
 const Genre = require("../_model/genre.model.js");
 
-const { wrapAsync, authenticate, validateRequest } = require("./middleware");
+const {
+	wrapAsync, authenticate, validateRequest, describeRoute,
+} = require("./middleware");
+const fields = require("../swagger/fields");
+const {
+	ref, text, arrayOf, extend,
+} = require("../swagger/helpers");
 const { JoiEntityId, JoiMultipleEntityIds } = require("../core/utils/general");
 const { SettingBaseRepo } = require("../repositories/repositories");
 
@@ -24,24 +30,21 @@ routes.use(new RateLimit({
 module.exports = routes;
 
 
-/**
- * @api {post} /setting/create Cria uma montagem de uma peça
- *
- * @apiName Create
- * @apiGroup Setting
- *
- * @apiParam {Number} playId Id da peça
- * @apiParam {Number} companyId Id da companhia que realizou a montagem
- * @apiParam {Number} genreId Id do gênero da montagem
- * @apiParam {Number} languageId Id do idioma da montagem
- * @apiParam {Number} year Ano de realização da montagem
- * @apiParam {String} kind Tipo de espetaculo
- * @apiParam {Number} translatorId Id do tradutor
- * @apiParam {Number} adapterId Id do adaptador
- *
- * @apiSuccess {Object} play Objeto com os dados da montagem
- */
-routes.post("/create", authenticate(), validateRequest({
+// Dados devolvidos por Setting.getInfo(), usados na documentação
+const settingInfo = extend("Setting", {
+	genre: text("Nome do gênero"),
+	language: text("Nome do idioma"),
+	company: ref("Company"),
+	presentations: arrayOf(extend("Presentation", { theater: ref("Theater") })),
+});
+
+const { genreId, ...updatableFields } = fields.setting;
+
+routes.post("/create", describeRoute({
+	summary: "Cria uma montagem",
+	params: fields.setting,
+	response: { setting: settingInfo },
+}), authenticate(), validateRequest({
 	playId: JoiEntityId,
 	companyId: JoiEntityId,
 	genreId: JoiEntityId.allow(null),
@@ -93,24 +96,12 @@ routes.post("/create", authenticate(), validateRequest({
 	res.sendResult({ setting: await setting.getInfo() });
 }));
 
-/**
- * @api {post} /setting/update Atualiza uma montagem de uma peça
- *
- * @apiName update
- * @apiGroup Setting
- *
- * @apiParam {Number} playId Id da peça
- * @apiParam {Number} companyId Id da companhia que realizou a montagem
- * @apiParam {Number} genreId Id do gênero da montagem
- * @apiParam {Number} languageId Id do idioma da montagem
- * @apiParam {Number} year Ano de realização da montagem
- * @apiParam {String} kind Tipo de espetaculo
- * @apiParam {Number} translatorId Id do tradutor
- * @apiParam {Number} adapterId Id do adaptador
- *
- * @apiSuccess {Object} play Objeto com os dados da montagem
- */
-routes.post("/update", authenticate(), validateRequest({
+routes.post("/update", describeRoute({
+	summary: "Altera uma montagem",
+	description: "Campos vazios ou nulos são ignorados. O gênero não pode ser alterado por esta rota.",
+	params: { id: { description: "ID da montagem (enviado como texto)", example: "1" }, ...updatableFields },
+	response: { setting: settingInfo },
+}), authenticate(), validateRequest({
 	id: Joi.string().required(),
 	playId: JoiEntityId.allow("", null),
 	companyId: JoiEntityId.allow("", null),
@@ -160,17 +151,11 @@ routes.post("/update", authenticate(), validateRequest({
 	res.sendResult({ setting: await setting.getInfo() });
 }));
 
-/**
- * @api {post} /setting/addPresentation Adiciona um espetáculo à montagem
- * @apiName addPresentation
- * @apiGroup Setting
- * @apiParam {Number} settingId Id da montagem
- * @apiParam {Number} theaterId Id do teatro em que o espetáculo foi apresentado
- * @apiParam {String} date Data do espetáculo
- * @apiParam {Number} sessionsNumber Número de sessões
- * @apiSuccess {Object} setting Objeto com os dados da montagem
- */
-routes.post("/addPresentation", authenticate(), validateRequest({
+routes.post("/addPresentation", describeRoute({
+	summary: "Adiciona uma apresentação à montagem",
+	params: fields.presentation,
+	response: { presentation: ref("Presentation") },
+}), authenticate(), validateRequest({
 	settingId: JoiEntityId.required(),
 	theaterId: JoiEntityId.required(),
 	date: Joi.date().required(),
@@ -186,18 +171,10 @@ routes.post("/addPresentation", authenticate(), validateRequest({
 	res.sendResult({ presentation: await presentation.getInfo() });
 }));
 
-/**
- * @api {post} /setting/removePresentation Remove um espetáculo da montagem
- *
- * @apiName removePresentation
- * @apiGroup Setting
- *
- * @apiParam {Number} presentationId Id da apresentação
- *
- *
- * @apiSuccess {Object} setting Objeto com os dados da montagem
- */
-routes.post("/removePresentation", authenticate(), validateRequest({
+routes.post("/removePresentation", describeRoute({
+	summary: "Remove uma apresentação da montagem",
+	params: { presentationId: "ID da apresentação" },
+}), authenticate(), validateRequest({
 	presentationId: JoiEntityId.required(),
 
 }), wrapAsync(async (req, res) => {
@@ -209,14 +186,13 @@ routes.post("/removePresentation", authenticate(), validateRequest({
 }));
 
 
-/**
- * @api {post} /setting/getRecord Retorna todas as informações de uma montagem
- * @apiName getRecord
- * @apiGroup Setting
- * @apiParam {Number} settingId <code>ID</code> do teatro
- * @apiError {String} ERR_API_SETTING_NOT_FOUND Teatro não encontrado
- */
-routes.post("/getRecord", validateRequest({
+routes.post("/getRecord", describeRoute({
+	summary: "Consulta a ficha completa de uma montagem",
+	description: "Inclui a companhia e as apresentações, com seus teatros.",
+	params: { settingId: "ID da montagem" },
+	response: { setting: settingInfo },
+	errors: ["ERR_API_SETTING_NOT_FOUND"],
+}), validateRequest({
 	settingId: JoiEntityId.required(),
 }), wrapAsync(async (req, res) => {
 	const { payload } = res.locals;
@@ -227,26 +203,17 @@ routes.post("/getRecord", validateRequest({
 	res.sendResult({ setting: await foundSetting.getInfo() });
 }));
 
-/**
- * @api {post} /setting/getAll Retorna as informações de todas as montagens
- * @apiName getAll
- * @apiGroup Setting
- * @apiParam {Number} settingId <code>ID</code> da montagem
- */
-routes.post("/getAll", validateRequest({
+routes.post("/getAll", describeRoute({
+	summary: "Lista as montagens",
+	response: { settings: arrayOf(ref("Setting")) },
+}), validateRequest({
 }), wrapAsync(async (req, res) => {
 	const settings = await SettingBaseRepo.find();
 	res.sendResult({ settings: settings.map(setting => setting.sanitized()) });
 }));
 
-/**
- * @api {post} /setting/removePresentation Remove um membro de elenco da montagem
- * @apiName removePresentation
- * @apiGroup Setting
- * @apiParam {Number} settingId Id da montagem
- * @apiParam {Number} presentationId Id da apresentação
- * @apiSuccess {Object} setting Objeto com os dados da montagem
- */
+// NOTE: nunca é executada, porque a rota acima com o mesmo caminho responde antes.
+// Por isso não aparece na documentação.
 routes.post("/removePresentation", authenticate(), validateRequest({
 	settingId: JoiEntityId.required(),
 	presentationId: JoiEntityId.required(),
@@ -259,14 +226,11 @@ routes.post("/removePresentation", authenticate(), validateRequest({
 	res.sendResult({ setting: await setting.getInfo() });
 }));
 
-/**
- * @api {post} /setting/delete Deleta uma montagem
- * @apiName delete
- * @apiGroup Setting
- * @apiParam {Number} settingId Id do teatro
- * @apiSuccess {Boolean} success Sucesso ao deletar
- */
-routes.post("/delete", authenticate(), validateRequest({
+routes.post("/delete", describeRoute({
+	summary: "Exclui uma montagem",
+	params: { id: "ID da montagem" },
+	errors: ["ERR_API_SETTING_NOT_FOUND"],
+}), authenticate(), validateRequest({
 	id: JoiEntityId.required(),
 }), wrapAsync(async (req, res) => {
 	const { payload } = res.locals;

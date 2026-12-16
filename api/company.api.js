@@ -12,7 +12,13 @@ const {
 } = require("../repositories/repositories.js");
 const ResourceRepository = require("../repositories/resource.repository.js");
 
-const { wrapAsync, authenticate, validateRequest } = require("./middleware");
+const {
+  wrapAsync, authenticate, validateRequest, describeRoute,
+} = require("./middleware");
+const fields = require("../swagger/fields");
+const {
+  ref, text, arrayOf, extend,
+} = require("../swagger/helpers");
 const { JoiEntityId } = require("../core/utils/general.js");
 
 routes.use(
@@ -26,25 +32,14 @@ routes.use(
 
 module.exports = routes;
 
-/**
- * @api {post} /company/create Cria uma nova companhia
- * @apiName create
- * @apiGroup Company*
- * @apiParam {String} name Nome
- * @apiParam {String} otherNames Nomes alternativos
- * @apiParam {Number} nationalityId Nacionalidade
- * @apiParam {String} foundationDate Data de fundação
- * @apiParam {String} foundationPlace Local de fundação
- * @apiParam {String} dissolutionDate Data de dissolução
- * @apiParam {String} path Trajetória
- * @apiParam {String} notes Notas
- * @apiParam {String} bibliography Bibliografia
- * @apiParam {String} citation Citações
- * @apiParam {Number} visible Define se a compnhia vai ser visivel
- * @apiSuccess {Object} company Objeto com os dados da companhia
- */
 routes.post(
   "/create",
+  describeRoute({
+    summary: "Cria uma companhia",
+    description: "O `id` da nova companhia volta nulo na resposta.",
+    params: fields.company,
+    response: { company: ref("Company") },
+  }),
   authenticate(),
   validateRequest({
     name: Joi.string().max(255).required(),
@@ -67,15 +62,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /company/getInfo Retorna os dados de uma companhia
- * @apiName getInfo
- * @apiGroup Company
- * @apiParam {Number} id Id da companhia
- * @apiSuccess {Object} company Objeto com os dados da companhia
- */
 routes.post(
   "/getInfo",
+  describeRoute({
+    summary: "Consulta os dados de uma companhia",
+    description: "Para incluir fotos e trabalhos, use `/company/getRecord`, que é pública.",
+    params: { id: "ID da companhia" },
+    response: { company: ref("Company") },
+    errors: ["ERR_API_COMPANY_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     id: JoiEntityId,
@@ -88,27 +83,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /company/update Altera os dados de uma companhia
- *
- * @apiName update
- * @apiGroup Company
- * @apiParam {Number} id Id da companhia
- * @apiParam {String} name Nome
- * @apiParam {String} otherNames Nomes alternativos
- * @apiParam {Number} nationalityId Nacionalidade
- * @apiParam {String} foundationDate Data de fundação
- * @apiParam {String} foundationPlace Local de fundação
- * @apiParam {String} dissolutionDate Data de dissolução
- * @apiParam {String} path Trajetória
- * @apiParam {String} notes Notas
- * @apiParam {String} bibliography Bibliografia
- * @apiParam {String} citation Citações
- * @apiParam {Number} visible Define se a compnhia vai ser visivel
- * @apiSuccess {Object} company Objeto com os dados da companhia
- */
 routes.post(
   "/update",
+  describeRoute({
+    summary: "Altera uma companhia",
+    description: "Só os campos enviados são alterados, mas `name` é sempre obrigatório.",
+    params: { id: "ID da companhia", ...fields.company },
+    response: { company: ref("Company") },
+    errors: ["ERR_API_COMPANY_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     id: JoiEntityId,
@@ -137,15 +120,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /company/delete Remove uma companhia
- * @apiName delete
- * @apiGroup Company
- * @apiParam {Number} id Id da companhia
- * @apiSuccess {Boolean} success Resultado da exclusão
- */
 routes.post(
   "/delete",
+  describeRoute({
+    summary: "Exclui uma companhia",
+    params: { id: "ID da companhia" },
+  }),
   authenticate(),
   validateRequest({
     id: JoiEntityId,
@@ -158,15 +138,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /company/uploadPicture/:companyId Retorna informações de um teatro
- * @apiName uploadPicture
- * @apiGroup Theater
- * @apiParam {Number} companyId <code>ID</code> do teatro
- * @apiSuccess {String} url Url da foto
- */
 routes.post(
   "/uploadPicture/:companyId",
+  describeRoute({
+    summary: "Envia uma foto da companhia",
+    params: { companyId: "ID da companhia" },
+    upload: true,
+    response: { UUID: text("UUID da foto"), url: text("Endereço da foto") },
+    errors: ["ERR_API_COMPANY_NOT_FOUND"],
+  }),
   authenticate(),
   wrapAsync(async (req, res) => {
     const { companyId } = req.params;
@@ -180,16 +160,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /company/removePicture Remove fotos de uma companhia
- * @apiName removePicture
- * @apiGroup Company
- * @apiParam {Number} companyId <code>ID</code> da pessoa
- * @apiParam {String} UUID UUID da foto
- * @apiSuccess {Boolean} success Confirmação de exclusão
- */
 routes.post(
   "/removePicture",
+  describeRoute({
+    summary: "Remove uma foto da companhia",
+    params: { companyId: "ID da companhia", UUID: "UUID da foto" },
+    errors: ["ERR_API_COMPANY_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     companyId: JoiEntityId,
@@ -205,22 +182,21 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /company/getRecord Retorna os dados de uma companhia
- *
- * @apiName getRecord
- * @apiGroup Company
- *
- * @apiParam {Number} companyId <code>ID</code> da companhia
- *
- * @apiSuccess {Object} company Dados da companhia
- * @apiSuccess {Object} pictures Objeto com todas as fotos e sua informações
- * @apiSuccess {Object} jobs Objeto com os dados dos trabalhos e pessoas que o executaram
- *
- * @apiError {String} ERR_API_COMPANY_NOT_FOUND Companhia não encontrada
- */
 routes.post(
   "/getRecord",
+  describeRoute({
+    summary: "Consulta a ficha completa de uma companhia",
+    description: "Inclui fotos e os trabalhos das pessoas na companhia.",
+    params: { companyId: "ID da companhia" },
+    response: {
+      company: extend("Company", { nationality: text("Nome da nacionalidade") }),
+      pictures: arrayOf(ref("Picture")),
+      jobs: arrayOf(extend("Job", {
+        person: extend("Person", { nationality: text("Nome da nacionalidade"), role: text("Nome da função") }),
+      })),
+    },
+    errors: ["ERR_API_COMPANY_NOT_FOUND"],
+  }),
   validateRequest({
     companyId: JoiEntityId,
   }),
@@ -263,16 +239,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /company/getAll Retorna todas as companhia
- *
- * @apiName getAll
- * @apiGroup Company
- *
- * @apiSuccess {Object} companys Objeto com as companhias
- */
-routes.use(
+routes.all(
   "/getAll",
+  describeRoute({
+    summary: "Lista as companhias",
+    response: { companys: arrayOf(ref("Company")) },
+  }),
   wrapAsync(async (req, res) => {
     const companys = await CompanyBaseRepo.find();
 

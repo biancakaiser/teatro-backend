@@ -8,7 +8,13 @@ const Resource = require("../_model/resource.model.js");
 
 const { Conception } = require("../entities/conception.entity.js");
 
-const { wrapAsync, authenticate, validateRequest } = require("./middleware");
+const {
+  wrapAsync, authenticate, validateRequest, describeRoute,
+} = require("./middleware");
+const fields = require("../swagger/fields");
+const {
+  ref, text, arrayOf, extend,
+} = require("../swagger/helpers");
 const {
   PlayBaseRepo, PersonBaseRepo, RoleBaseRepo, ConceptionBaseRepo, SettingBaseRepo, LanguageBaseRepo, CompanyBaseRepo, NationalityBaseRepo, GenreBaseRepo, ResourceRelationBaseRepo,
 } = require("../repositories/repositories.js");
@@ -26,31 +32,14 @@ routes.use(
 
 module.exports = routes;
 
-/**
- * @api {post} /play/create Cria uma nova peça
- *
- * @apiName create
- * @apiGroup Play
- *
- * @apiParam {String} originalName Nome original da peça
- * @apiParam {String} globalFirstDate Data da primeira exibição mundial
- * @apiParam {String} spFirstDate Data da primeira exibição em SP
- * @apiParam {String} pressReleases Releases de imprensa
- * @apiParam {String} pressReviews Reviews na imprensa
- * @apiParam {String} bibliography Bibliografia
- * @apiParam {String} source Fonte
- * @apiParam {String} citation Citações
- * @apiParam {String} nationalityId Nacionalidade
- * @apiParam {String} languageId Idioma
- * @apiParam {String} genreId Gênero
- * @apiParam {String} authorId Autor do texto
- * @apiParam {Number} visible Define a visibilidade da peça
- * @apiParam {String} name Nome da peça
- *
- * @apiSuccess {Object} play Objeto com os dados da peça
- */
 routes.post(
   "/create",
+  describeRoute({
+    summary: "Cria uma peça",
+    description: "O `id` da nova peça volta nulo na resposta.",
+    params: fields.play,
+    response: { play: ref("Play") },
+  }),
   authenticate(),
   validateRequest({
     name: Joi.string().max(255).required(),
@@ -77,18 +66,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /play/getInfo Retorna os dados de uma peça
- *
- * @apiName getInfo
- * @apiGroup Play
- *
- * @apiParam {Number} playId Id da peça
- *
- * @apiSuccess {Object} play Objeto com os dados da peça
- */
 routes.post(
   "/getInfo",
+  describeRoute({
+    summary: "Consulta os dados de uma peça",
+    description: "Para incluir montagens, concepções e fotos, use `/play/getRecord`, que é pública.",
+    params: { playId: "ID da peça" },
+    response: { play: ref("Play") },
+    errors: ["ERR_API_PLAY_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     playId: JoiEntityId.required(),
@@ -101,33 +87,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /play/update Altera os dados de uma peça
- *
- * @apiName update
- * @apiGroup Play
- *
- * @apiParam {Number} playId Id da peça
- * @apiParam {String} originalName Nome original da peça
- * @apiParam {String} globalFirstDate Data da primeira exibição mundial
- * @apiParam {String} spFirstDate Data da primeira exibição em SP
- * @apiParam {String} pressReleases Releases de imprensa
- * @apiParam {String} pressReviews Reviews na imprensa
- * @apiParam {String} bibliography Bibliografia
- * @apiParam {String} source Fonte
- * @apiParam {String} citation Citações
- * @apiParam {String} nationalityId Nacionalidade
- * @apiParam {String} languageId Idioma
- * @apiParam {String} genreId Gênero
- * @apiParam {String} authorId Autor do texto
- * @apiParam {Number} visible Define a visibilidade da peça
- * @apiParam {String} name Nome da peça
- * @apiParam {String} referencePlay Obra de referência
- *
- * @apiSuccess {Object} play Objeto com os dados da peça
- */
 routes.post(
   "/update",
+  describeRoute({
+    summary: "Altera uma peça",
+    description: "Só os campos enviados são alterados.",
+    params: { playId: "ID da peça", ...fields.play },
+    response: { play: ref("Play") },
+    errors: ["ERR_API_PLAY_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     playId: JoiEntityId,
@@ -160,18 +128,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /play/addConception Adiciona uma concepção à peça
- *
- * @apiName addConception
- * @apiGroup Play
- * @apiParam {Number} playId Id da peça
- * @apiParam {Number} personId Id da membro de elenco
- * @apiParam {Number} roleId Papel do membro de elenco
- * @apiSuccess {Object} play Objeto com os dados da montagem
- */
 routes.post(
   "/addConception",
+  describeRoute({
+    summary: "Adiciona uma concepção à peça",
+    description: "Vincula uma pessoa à peça, em determinada função. O `id` volta nulo na resposta.",
+    params: fields.conception,
+    response: { conception: ref("Conception") },
+    errors: ["ERR_API_PLAY_NOT_FOUND", "ERR_API_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     playId: JoiEntityId,
@@ -203,16 +168,14 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /play/removeConception Remove um membro de elenco da montagem
- * @apiName removeConception
- * @apiGroup Play
- * @apiParam {Number} playId Id da peça
- * @apiParam {Number} conceptionId Id da membro de elenco
- * @apiSuccess {Object} play Objeto com os dados da montagem
- */
 routes.post(
   "/removeConception",
+  describeRoute({
+    summary: "Remove uma concepção da peça",
+    params: { playId: "ID da peça", conceptionId: "ID da concepção" },
+    response: { play: ref("Play") },
+    errors: ["ERR_API_PLAY_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     playId: JoiEntityId,
@@ -230,15 +193,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /play/delete Remove uma peça
- * @apiName delete
- * @apiGroup Play
- * @apiParam {Number} id Id da peça
- * @apiSuccess {Boolean} success Resultado da exclusão
- */
 routes.post(
   "/delete",
+  describeRoute({
+    summary: "Exclui uma peça",
+    params: { id: "ID da peça" },
+    errors: ["ERR_API_PLAY_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     id: Joi.number().required(),
@@ -252,18 +213,25 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /play/getRecord Retorna todas as informações de uma peça
- * @apiName getRecord
- * @apiGroup Play
- * @apiParam {Number} playId <code>ID</code> do teatro
- * @apiSuccess {Object} play Objeto com os dados do teatro
- * @apiSuccess {Object} settings Objeto com todas as montagens da peça
- * @apiSuccess {Object} pictures Objeto com as urls das fotos da pessoa
- * @apiError {String} ERR_API_PLAY_NOT_FOUND Peça não encontrado
- */
 routes.post(
   "/getRecord",
+  describeRoute({
+    summary: "Consulta a ficha completa de uma peça",
+    description: "Inclui montagens, concepções e fotos.",
+    params: { playId: "ID da peça" },
+    response: {
+      play: extend("Play", {
+        genre: text("Nome do gênero"),
+        nationality: text("Nome da nacionalidade"),
+        language: text("Nome do idioma"),
+        author: ref("Person"),
+      }),
+      settings: arrayOf(extend("Setting", { language: text("Nome do idioma"), company: ref("Company") })),
+      conceptions: arrayOf(extend("Conception", { person: ref("Person"), role: ref("ListEntry") })),
+      pictures: arrayOf(ref("Picture")),
+    },
+    errors: ["ERR_API_PLAY_NOT_FOUND"],
+  }),
   validateRequest({
     playId: JoiEntityId,
   }),
@@ -311,18 +279,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /play/uploadPicture/:playId Retorna informações de um teatro
- *
- * @apiName uploadPicture
- * @apiGroup Play
- *
- * @apiParam {Number} playId <code>ID</code> da pessoa
- *
- * @apiSuccess {String} url Url da foto
- */
 routes.post(
   "/uploadPicture/:playId",
+  describeRoute({
+    summary: "Envia uma foto da peça",
+    params: { playId: "ID da peça" },
+    upload: true,
+    response: { UUID: text("UUID da foto"), url: text("Endereço da foto") },
+    errors: ["ERR_API_PLAY_NOT_FOUND"],
+  }),
   authenticate(),
   wrapAsync(async (req, res) => {
     const { playId } = req.params;
@@ -339,19 +304,14 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /play/removePicture Remove fotos de uma pessoa
- *
- * @apiName removePicture
- * @apiGroup Play
- *
- * @apiParam {Number} playId <code>ID</code> da pessoa
- * @apiParam {String} UUID UUID da foto
- *
- * @apiSuccess {Boolean} success Confirmação de exclusão
- */
 routes.post(
   "/removePicture",
+  describeRoute({
+    summary: "Remove as fotos da peça",
+    description: "**Atenção:** hoje esta rota desvincula **todas** as fotos da peça, e não só a do `UUID` informado.",
+    params: { playId: "ID da peça", UUID: "UUID da foto" },
+    errors: ["ERR_API_PLAY_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     playId: JoiEntityId,
@@ -371,16 +331,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /play/getAll Retorna todas as peças
- *
- * @apiName getAll
- * @apiGroup Play
- *
- * @apiSuccess {Object} plays Objeto com as peças
- */
 routes.post(
   "/getAll",
+  describeRoute({
+    summary: "Lista as peças",
+    response: { plays: arrayOf(ref("Play")) },
+  }),
   wrapAsync(async (req, res) => {
     const plays = await PlayBaseRepo.find();
     res.sendResult({ plays: plays.map(play => play.sanitized()) });

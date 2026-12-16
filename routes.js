@@ -50,20 +50,31 @@ routes.use((request, response, next) => {
 	next();
 });
 
-// API routes
-routes.use("/", require("./api/status.api"));
-routes.use("/page", require("./api/page.api"));
-routes.use("/user", require("./api/user.api"));
-routes.use("/theater", require("./api/theater.api"));
-routes.use("/person", require("./api/person.api"));
-routes.use("/resource", require("./api/resource.api"));
-routes.use("/play", require("./api/play.api"));
-routes.use("/company", require("./api/company.api"));
-routes.use("/setting", require("./api/setting.api"));
-routes.use("/lists", require("./api/lists.api"));
-routes.use("/search", require("./api/search.api"));
-routes.use("/statistics", require("./api/statistics.api"));
+/* eslint-disable global-require, object-curly-newline */
+// API routes (a mesma lista monta as rotas e gera a documentação)
+const apiModules = [
+	{ path: "/", tag: "Status", description: "Funcionamento do servidor", router: require("./api/status.api") },
+	{ path: "/page", tag: "Páginas", description: "Páginas de conteúdo do site", router: require("./api/page.api") },
+	{ path: "/user", tag: "Usuários", description: "Cadastro, login e administração de usuários", router: require("./api/user.api") },
+	{ path: "/theater", tag: "Teatros", description: "Teatros, responsáveis e fotos", router: require("./api/theater.api") },
+	{ path: "/person", tag: "Pessoas", description: "Pessoas, trabalhos e fotos", router: require("./api/person.api") },
+	{ path: "/resource", tag: "Arquivos", description: "Envio e consulta de imagens", router: require("./api/resource.api") },
+	{ path: "/play", tag: "Peças", description: "Peças, concepções e fotos", router: require("./api/play.api") },
+	{ path: "/company", tag: "Companhias", description: "Companhias e fotos", router: require("./api/company.api") },
+	{ path: "/setting", tag: "Montagens", description: "Montagens de peças e suas apresentações", router: require("./api/setting.api") },
+	{ path: "/lists", tag: "Listas", description: "Listas auxiliares (gêneros, funções, nacionalidades, idiomas) e patrocinadores", router: require("./api/lists.api") },
+	{ path: "/search", tag: "Busca", description: "Buscas públicas do site", router: require("./api/search.api") },
+	{ path: "/statistics", tag: "Estatísticas", description: "Totais cadastrados", router: require("./api/statistics.api") },
+];
+/* eslint-enable object-curly-newline */
 
+apiModules.forEach(({ path, router }) => routes.use(path, router));
+
+// API documentation (Swagger UI)
+if (appConfig.docs.enabled) {
+	routes.use("/docs", require("./swagger")(apiModules));
+}
+/* eslint-enable global-require */
 
 // Error handler
 routes.use((error, req, res, next) => {
@@ -90,3 +101,4 @@ routes.use((error, req, res, next) => {
 });
 
 module.exports = routes;
+module.exports.apiModules = apiModules;

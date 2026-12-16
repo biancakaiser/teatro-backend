@@ -1,21 +1,9 @@
 const SessionRepository = require("../../repositories/session.repository");
 const UserRepository = require("../../repositories/user.repository");
 
-/**
- * @apiDefine user Usuário comum
-  Usuário logado
- */
-/**
- * @apiDefine admin Administrador
-  Usuário administrador logado
- */
-/**
- * @apiDefine none Público
-  Usuário não logado
- */
 module.exports =
-  (authorizedRoles = null) =>
-    async (req, res, next) => {
+  (authorizedRoles = null) => {
+    const middleware = async (req, res, next) => {
       let token = req.body.token || req.cookies.token;
       // if token is still not found, block request
       if (!token) {
@@ -42,3 +30,9 @@ module.exports =
         next(Error("UNAUTHORIZED"));
       }
     };
+
+    // lidos pelo gerador da documentação (swagger/build_spec.js)
+    middleware.requiresAuth = true;
+    middleware.authorizedRoles = authorizedRoles;
+    return middleware;
+  };

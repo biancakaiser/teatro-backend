@@ -3,7 +3,13 @@ const Joi = require("joi");
 const RateLimit = require("express-rate-limit");
 
 const general = require("../core/utils/general.js");
-const { wrapAsync, authenticate, validateRequest } = require("./middleware");
+const {
+  wrapAsync, authenticate, validateRequest, describeRoute,
+} = require("./middleware");
+const fields = require("../swagger/fields");
+const {
+  ref, text, number, arrayOf,
+} = require("../swagger/helpers");
 const { Session } = require("../entities/session.entity");
 const { UserRolesEnum } = require("../entities/user.entity");
 const SessionRepository = require("../repositories/session.repository");
@@ -24,25 +30,13 @@ routes.use(userAPILimiter);
 
 module.exports = routes;
 
-/**
- * @api {post} /user/signup Realiza cadastro de um usuário
- * @apiVersion 1.0.0
- * @apiName Signup
- * @apiGroup User
- * @apiPermission none
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} email E-mail do usuário
- * @apiParam {String} password Senha do usuário
- * @apiParam {String} firstName Primeiro nome do usuário
- * @apiParam {String} lastName Último nome do usuário
- * @apiParam {String} cpf CPF do usuário
- * @apiParam {String} dob Data de nascimento no formato yyyy-mm-dd
- *
- * @apiSuccess {Bool} success Confirmação do cadastro
- */
 routes.post(
   "/signup",
+  describeRoute({
+    summary: "Cadastra um usuário",
+    params: { ...fields.user, password: { description: "Senha", example: "minhaSenha123" } },
+    statuses: { 409: "E-mail já cadastrado. O corpo é `{ \"success\": true }`: verifique o status HTTP" },
+  }),
   validateRequest({
     firstName: Joi.string().min(2).max(100).required(),
     lastName: Joi.string().min(2).max(100).required(),
@@ -67,25 +61,22 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /user/login Realiza login de um usuário
- * @apiVersion 1.0.0
- * @apiName Login
- * @apiGroup User
- * @apiPermission none
- *
- * @apiParam {String} email E-mail do usuário
- * @apiParam {String} password Senha do usuário
- *
- * @apiSuccess {String} token Token de acesso
- * @apiSuccess {String} firstName Primeiro nome do usuário
- * @apiSuccess {String} lastName Último nome do usuário
- * @apiSuccess {String} role Tipo de usuário
- *
- * @apiSuccess {Bool} success Confirmação do login
- */
 routes.post(
   "/login",
+  describeRoute({
+    summary: "Faz login",
+    description: "Grava o cookie `token`, válido por 90 dias, e devolve o mesmo token na resposta.",
+    params: { email: fields.user.email, password: { description: "Senha", example: "minhaSenha123" } },
+    response: {
+      token: text("Token de acesso"),
+      id: number("ID do usuário"),
+      email: text("E-mail"),
+      firstName: text("Primeiro nome"),
+      lastName: text("Sobrenome"),
+      role: text("Tipo de usuário", { enum: Object.values(UserRolesEnum) }),
+    },
+    errors: ["ERR_API_INCORRECT_EMAIL_OR_PASSWORD"],
+  }),
   validateRequest({
     email: Joi.string().email().required(),
     password: Joi.string().max(100).required(),
@@ -118,19 +109,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /user/logout Realiza logout de um usuário
- * @apiVersion 1.0.0
- * @apiName Logout
- * @apiGroup User
- * @apiPermission user
- *
- * @apiParam {String} token Token de acesso do usuário
- *
- * @apiSuccess {Bool} success Confirmação do logout
- */
 routes.post(
   "/logout",
+  describeRoute({
+    summary: "Encerra a sessão",
+    description: "Remove a sessão e apaga o cookie `token`.",
+  }),
   authenticate(),
   validateRequest({}),
   wrapAsync(async (_req, res) => {
@@ -141,22 +125,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /user/getInfo Consulta informações do usuário
- * @apiVersion 1.0.0
- * @apiName GetInfo
- * @apiGroup User
- * @apiPermission user
- *
- *
- * @apiParam {String} token Token de acesso do usuário
- *
- * @apiSuccess {Object} user Dados do usuário
- * @apiSuccess {Bool} success Confirmação da consulta
- *
- */
 routes.post(
   "/getInfo",
+  describeRoute({
+    summary: "Consulta o usuário logado",
+    response: ref("User"),
+  }),
   authenticate(),
   validateRequest({}),
   wrapAsync(async (_req, res) => {
@@ -166,25 +140,21 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /user/updateInfo Atualiza informações do usuário
- * @apiVersion 1.0.0
- * @apiName updateInfo
- * @apiGroup User
- * @apiPermission user
- *
- * @apiParam {String} firstName Primeiro nome do usuário
- * @apiParam {String} lastName Último nome do usuário
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} cpf CPF do usuário
- * @apiParam {String} dob Data de nascimento no formato yyyy-mm-dd
- *
- * @apiSuccess {Object} user Dados do usuário
- * @apiSuccess {Bool} success Confirmação da consulta
- *
- */
 routes.post(
   "/updateInfo",
+  describeRoute({
+    summary: "Altera os dados de um usuário",
+    description: "Altera o próprio usuário. Um ADMIN pode alterar outro usuário informando `userId`.",
+    params: {
+      userId: "ID do usuário a alterar. Só tem efeito para ADMIN",
+      firstName: fields.user.firstName,
+      lastName: fields.user.lastName,
+      cpf: fields.user.cpf,
+      dob: fields.user.dob,
+    },
+    example: { firstName: "Maria", lastName: "Silva" },
+    response: ref("User"),
+  }),
   authenticate(),
   validateRequest({
     userId: general.JoiEntityId,
@@ -215,23 +185,20 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /user/changePassword Altera senha do usuário
- * @apiVersion 1.0.0
- * @apiName ChangePassword
- * @apiGroup User
- * @apiPermission user
- *
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} currentPassword Senha atual
- * @apiParam {String} newPassword Nova senha
- *
- * @apiSuccess {Bool} success Confirmação da alteração de senha
- *
- */
 routes.post(
   "/changePassword",
+  describeRoute({
+    summary: "Altera a senha de um usuário",
+    description: "Altera a própria senha. Um ADMIN pode alterar a de outro usuário informando `userId`, sem a senha atual.",
+    params: {
+      newPassword: { description: "Nova senha", example: "novaSenha123" },
+      currentPassword: { description: "Senha atual. Dispensável quando um ADMIN informa `userId`", example: "minhaSenha123" },
+      userId: "ID do usuário a alterar. Só tem efeito para ADMIN",
+    },
+    example: { currentPassword: "minhaSenha123", newPassword: "novaSenha123" },
+    response: ref("User"),
+    errors: ["ERR_API_INCORRECT_CURRENT_PASSWORD"],
+  }),
   authenticate(),
   validateRequest({
     newPassword: Joi.string().max(100).required(),
@@ -260,19 +227,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /user/exclude Exclui um usuário
- *
- * @apiName exclude
- * @apiGroup User
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {Number} userId <code>ID</code> do usuário a ser excluido
- *
- * @apiSuccess {Boolean} success Confirmação de sucesso
- */
 routes.post(
   "/exclude",
+  describeRoute({
+    summary: "Exclui um usuário",
+    params: { userId: "ID do usuário a excluir" },
+  }),
   authenticate([UserRolesEnum.ADMIN]),
   validateRequest({
     userId: general.JoiEntityId.required(),
@@ -288,22 +248,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /user/findAll Lista todos os usuários
- * @apiVersion 1.0.0
- * @apiName findAll
- * @apiGroup User
- * @apiPermission admin
- *
- *
- * @apiParam {String} token Token de acesso do usuário
- *
- * @apiSuccess {Object[]} users Lista de usuários
- * @apiSuccess {Bool} success Confirmação da consulta
- *
- */
 routes.post(
   "/findAll",
+  describeRoute({
+    summary: "Lista os usuários",
+    response: { users: arrayOf(ref("User")) },
+  }),
   authenticate([UserRolesEnum.ADMIN]),
   validateRequest({}),
   wrapAsync(async (_req, res) => {

@@ -5,7 +5,10 @@ const RateLimit = require("express-rate-limit");
 const path = require("path");
 const Resource = require("../_model/resource.model.js");
 
-const { wrapAsync, authenticate, validateRequest } = require("./middleware");
+const {
+  wrapAsync, authenticate, validateRequest, describeRoute,
+} = require("./middleware");
+const { ref, text } = require("../swagger/helpers");
 
 // ///////////////////////////////////////////////////////////////////////
 
@@ -22,19 +25,14 @@ routes.use(resourceAPILimiter);
 
 module.exports = routes;
 
-/**
- * @api {post} /resource/uploadLocal Realiza um upload de arquivo
- * @apiVersion 1.0.0
- * @apiName Upload Local file
- * @apiGroup Resource
- * @apiPermission user
- *
- * @apiParam {String} token Token de acesso do usuário
- *
- * @apiSuccess {String} location - Diretório do arquivo
- */
 routes.post(
   "/uploadLocal",
+  describeRoute({
+    summary: "Envia uma imagem para o servidor",
+    description: "O arquivo fica só no disco do servidor e não é registrado no banco.",
+    upload: true,
+    response: ref("Resource"),
+  }),
   authenticate(),
   wrapAsync(async (req, res) => {
     const resource = await Resource.saveLocal(req);
@@ -42,19 +40,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /resource/uploadRemote Realiza um upload de arquivo local e remoto
- * @apiVersion 1.0.0
- * @apiName Upload Remote file
- * @apiGroup Resource
- * @apiPermission user
- *
- * @apiParam {String} token Token de acesso do usuário
- *
- * @apiSuccess {String} location - Diretório do arquivo
- */
 routes.post(
   "/uploadRemote",
+  describeRoute({
+    summary: "Envia uma imagem para o armazenamento remoto",
+    upload: true,
+    response: ref("Resource"),
+  }),
   authenticate(),
   wrapAsync(async (req, res) => {
     const localResource = await Resource.saveLocal(req, {}, 10);
@@ -64,20 +56,14 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /resource/getUrl Consulta a url de um arquivo
- * @apiVersion 1.0.0
- * @apiName Get file url
- * @apiGroup Resource
- * @apiPermission user
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} fileName Nome do arquivo
- *
- * @apiSuccess {String} fileUrl - Link do arquivo
- */
 routes.post(
   "/getUrl",
+  describeRoute({
+    summary: "Consulta o endereço de um arquivo",
+    params: { fileName: "**UUID** do arquivo (apesar do nome do campo)" },
+    response: { fileUrl: text("Endereço do arquivo") },
+    errors: ["ERR_NOT_FOUND", "FORBIDDEN"],
+  }),
   authenticate(),
   validateRequest({
     fileName: Joi.string().max(50).required(),
@@ -90,20 +76,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /resource/remove Remove registro de um arquivo
- * @apiVersion 1.0.0
- * @apiName Remove file
- * @apiGroup Resource
- * @apiPermission admin
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} fileName Nome do arquivo
- *
- * @apiSuccess {Bool} success
- */
 routes.post(
   "/remove",
+  describeRoute({
+    summary: "Torna um arquivo privado",
+    description: "O arquivo deixa de ser público, mas não é apagado.",
+    params: { fileName: "**UUID** do arquivo (apesar do nome do campo)" },
+  }),
   authenticate(["ADMIN"]),
   validateRequest({
     fileName: Joi.string().max(50).required(),
@@ -116,21 +95,14 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /resource/updateInfo Atualiza informações de um arquivo
- * @apiVersion 1.0.0
- * @apiName updateInfo
- * @apiGroup Resource
- * @apiPermission admin
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} description Descrição
- * @apiParam {String} origin Fonte
- *
- * @apiSuccess {Bool} success
- */
 routes.post(
   "/updateInfo",
+  describeRoute({
+    summary: "Altera a descrição e a fonte de um arquivo",
+    description: "Campos vazios ou nulos são ignorados.",
+    params: { UUID: "UUID do arquivo", description: "Descrição da imagem", origin: "Fonte da imagem" },
+    example: { UUID: "texto", description: "Fachada do teatro", origin: "Acervo municipal" },
+  }),
   authenticate(),
   validateRequest({
     UUID: Joi.string().max(255).required(),
@@ -148,20 +120,14 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /resource/getInfo Atualiza informações de um arquivo
- * @apiVersion 1.0.0
- * @apiName getInfo
- * @apiGroup Resource
- * @apiPermission admin
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} fileName Nome do arquivo
- *
- * @apiSuccess {Bool} success
- */
 routes.post(
   "/getInfo",
+  describeRoute({
+    summary: "Consulta a descrição e a fonte de um arquivo",
+    params: { UUID: "UUID do arquivo" },
+    response: { description: text("Descrição da imagem"), origin: text("Fonte da imagem") },
+    errors: ["ERR_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     UUID: Joi.string().max(255).required(),
@@ -179,19 +145,14 @@ routes.post(
   }),
 );
 
-/**
- * @api {get} /resource/:fileName Faz uma requisição de um arquivo
- * @apiVersion 1.0.0
- * @apiName Get file
- * @apiGroup Resource
- * @apiPermission user
- *
- * @apiParam {String} token Token de acesso do usuário
- *
- * @apiSuccess {file} file - Arquivo
- */
 routes.get(
   "/:fileName",
+  describeRoute({
+    summary: "Baixa uma imagem guardada no servidor",
+    params: { fileName: { description: "Nome do arquivo, com extensão", example: "foto.jpg" } },
+    file: "image/jpeg",
+    errors: ["ERR_NOT_FOUND"],
+  }),
   wrapAsync(async (req, res) => {
     const { fileName } = req.params;
     const filePath = path.resolve("./temp_uploads/", fileName);

@@ -1,21 +1,22 @@
 const statusRoutes = require("express").Router();
 const appConfig = require("../app_config.js");
-const { wrapAsync } = require("./middleware");
+const { wrapAsync, describeRoute } = require("./middleware");
+const { text, bool } = require("../swagger/helpers");
 const { getConnection } = require("../core/database.js");
 
-/**
- * @api {get} / Retorna o status de funcionamento do servidor
- * @apiVersion 1.0.0
- * @apiName GetStatus
- * @apiGroup Status
- * @apiPermission none
- *
- * @apiSuccess {String} apiVersion Versão da API
- * @apiSuccess {String} environment Ambiente de execução da API (dev ou prod)
- * @apiSuccess {String} db_online Status da conexão com o banco de dados
- */
 statusRoutes.get(
   "/",
+  describeRoute({
+    summary: "Consulta o status do servidor",
+    rawResponse: true,
+    response: {
+      serverName: text("Nome da aplicação"),
+      apiVersion: text("Versão da API"),
+      environment: text("Ambiente em execução (prod, dev, local ou test)"),
+      commit: text("Commit em execução"),
+      db_online: bool("Indica se a conexão com o banco de dados funciona"),
+    },
+  }),
   wrapAsync(async (req, res) => {
     let dbOnline = false;
     try {

@@ -1,7 +1,8 @@
 const routes = require("express").Router();
 const RateLimit = require("express-rate-limit");
 
-const { wrapAsync } = require("./middleware");
+const { wrapAsync, describeRoute } = require("./middleware");
+const { number } = require("../swagger/helpers");
 
 const { TheaterBaseRepo, PlayBaseRepo, CompanyBaseRepo, PersonBaseRepo } = require("../repositories/repositories");
 
@@ -16,13 +17,15 @@ routes.use(statisticsAPILimiter);
 
 module.exports = routes;
 
-/**
- * @api {post} / Retorna o total de teatros, peças, companhias e pessoas cadastrados
- * @apiName Statistics
- * @apiGroup Statistics
- * @apiSuccess {Objecct} total Total de registros
- */
-routes.use("/show", wrapAsync(async (req, res) => {
+routes.all("/show", describeRoute({
+	summary: "Consulta os totais cadastrados",
+	response: {
+		totalTheater: number("Total de teatros"),
+		totalPlay: number("Total de peças"),
+		totalCompany: number("Total de companhias"),
+		totalPerson: number("Total de pessoas"),
+	},
+}), wrapAsync(async (req, res) => {
 	const [totalTheater, totalPlay, totalCompany, totalPerson] = await Promise.all([
 		TheaterBaseRepo.getCount(),
 		PlayBaseRepo.getCount(),

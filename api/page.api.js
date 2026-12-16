@@ -9,7 +9,13 @@ const BaseRepository = require("../core/base_repository");
 const { PageModel } = require("../models/page.model");
 const { getRemoteUrl, getLocalUrl, checkRemoteExistence } = require("../upload");
 
-const { wrapAsync, authenticate, validateRequest } = require("./middleware");
+const {
+  wrapAsync, authenticate, validateRequest, describeRoute,
+} = require("./middleware");
+const fields = require("../swagger/fields");
+const {
+  ref, text, number, object, arrayOf,
+} = require("../swagger/helpers");
 const { UserRolesEnum } = require("../entities/user.entity");
 const resourceRepository = require("../repositories/resource.repository.js");
 const { environment } = require("../app_config.js");
@@ -28,6 +34,10 @@ module.exports = routes;
 // Public
 routes.post(
   "/all",
+  describeRoute({
+    summary: "Lista as páginas",
+    response: { pages: arrayOf(object({ id: number("ID da página"), title: text("Título da página") })) },
+  }),
   wrapAsync(async (_req, res) => {
     const pages = await PageRepo.find({}, ["title", "id"]);
 
@@ -37,6 +47,13 @@ routes.post(
 
 routes.post(
   "/load",
+  describeRoute({
+    summary: "Carrega o conteúdo de uma página",
+    description: "Devolve só título, descrição e conteúdo. Para os demais campos, use `/page/getInfo`.",
+    params: { pageId: "ID da página" },
+    response: { page: ref("Page") },
+    errors: ["ERR_NOT_FOUND"],
+  }),
   validateRequest({
     pageId: Joi.number().required(),
   }),
@@ -57,6 +74,12 @@ routes.post(
 
 routes.post(
   "/create",
+  describeRoute({
+    summary: "Cria uma página",
+    description: "O `id` da nova página volta nulo na resposta.",
+    params: fields.page,
+    response: { page: ref("Page") },
+  }),
   authenticate([UserRolesEnum.ADMIN]),
   validateRequest({
     title: Joi.string().min(0).max(255).required(),
@@ -75,6 +98,12 @@ routes.post(
 
 routes.post(
   "/update",
+  describeRoute({
+    summary: "Altera uma página",
+    params: { pageId: "ID da página", ...fields.page },
+    response: { page: ref("Page") },
+    errors: ["ERR_API_PAGE_NOT_FOUND"],
+  }),
   authenticate([UserRolesEnum.ADMIN]),
   validateRequest({
     pageId: Joi.alternatives().try(Joi.number(), Joi.string().min(1).max(16)),
@@ -99,7 +128,11 @@ routes.post(
   }),
 );
 
-routes.post("/uploadImage", authenticate(), wrapAsync(async (req, res) => {
+routes.post("/uploadImage", describeRoute({
+  summary: "Envia uma imagem para usar no conteúdo",
+  upload: true,
+  response: { url: text("Endereço da imagem") },
+}), authenticate(), wrapAsync(async (req, res) => {
   const localSource = await resourceRepository.saveLocal(req, {}, 10);
   const remoteSource = await resourceRepository.saveRemote(localSource);
 
@@ -110,6 +143,11 @@ routes.post("/uploadImage", authenticate(), wrapAsync(async (req, res) => {
 
 routes.post(
   "/delete",
+  describeRoute({
+    summary: "Exclui uma página",
+    params: { pageId: "ID da página" },
+    errors: ["ERR_API_PAGE_NOT_FOUND"],
+  }),
   authenticate([UserRolesEnum.ADMIN]),
   validateRequest({
     pageId: Joi.alternatives()
@@ -131,6 +169,11 @@ routes.post(
 
 routes.post(
   "/findAll",
+  describeRoute({
+    summary: "Lista as páginas para administração",
+    description: "Inclui as datas de criação e atualização. O campo `content` vem vazio.",
+    response: { pages: arrayOf(ref("Page")) },
+  }),
   authenticate([UserRolesEnum.ADMIN]),
   wrapAsync(async (_req, res) => {
     const pages = await PageRepo.find({}, [
@@ -147,6 +190,12 @@ routes.post(
 
 routes.post(
   "/getInfo",
+  describeRoute({
+    summary: "Consulta todos os dados de uma página",
+    params: { pageId: "ID da página" },
+    response: { page: ref("Page") },
+    errors: ["ERR_NOT_FOUND"],
+  }),
   validateRequest({
     pageId: Joi.alternatives()
       .try(Joi.number(), Joi.string().min(1).max(16))

@@ -2,7 +2,12 @@ const routes = require("express").Router();
 const RateLimit = require("express-rate-limit");
 const Joi = require("joi");
 
-const { wrapAsync, authenticate, validateRequest } = require("./middleware");
+const {
+  wrapAsync, authenticate, validateRequest, describeRoute,
+} = require("./middleware");
+const {
+  ref, text, number, object, arrayOf,
+} = require("../swagger/helpers");
 const {
   GenreBaseRepo,
   RoleBaseRepo,
@@ -48,20 +53,22 @@ const getClass = (className) => {
   throw Error(`Invalid class ${className}`);
 };
 
-/**
- * @api {post} /lists/add Adiciona a uma lista
- *
- * @apiName add
- * @apiGroup Lists
- *
- * @apiparam {String} listName Nome da lista
- *
- * @apiParam {String} name Nome da nova entrada
- *
- * @apiSuccess {Object} role Objeto com os dados do papel
- */
+// Descrições repetidas na documentação
+const listName = "Lista: Genre (gêneros), Role (funções), Nationality (nacionalidades) ou Language (idiomas)";
+const idAndName = object({ id: number("ID"), name: text("Nome") });
+const nationalityOption = object({
+  nationalityId: number("ID da nacionalidade"),
+  nationalityName: text("Nome da nacionalidade"),
+});
+
 routes.post(
   "/add",
+  describeRoute({
+    summary: "Adiciona uma entrada a uma lista",
+    description: "A resposta traz uma lista com um item, e o `id` volta nulo.",
+    params: { listName, name: { description: "Nome da nova entrada", example: "Opereta" } },
+    response: { entity: arrayOf(ref("ListEntry")) },
+  }),
   authenticate(),
   validateRequest({
     listName: Joi.string().valid(Object.keys(availableModels)).required(),
@@ -80,6 +87,18 @@ routes.post(
 
 routes.post(
   "/updateSponsor",
+  describeRoute({
+    summary: "Altera um patrocinador",
+    description: "Só `description` e `origin` são gravados. `UUID` é obrigatório, mas não é usado, e `url` é ignorado.",
+    params: {
+      id: "ID do patrocinador",
+      UUID: "UUID da imagem",
+      description: "Descrição do patrocinador",
+      origin: "Fonte ou link do patrocinador",
+      url: "Endereço da imagem (ignorado)",
+    },
+    errors: ["ERR_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     id: JoiEntityId,
@@ -109,6 +128,19 @@ routes.post(
 
 routes.post(
   "/listSponsors",
+  describeRoute({
+    summary: "Lista os patrocinadores para administração",
+    description: "Só os patrocinadores com imagem pública. Para o site, use `/lists/getSponsors`.",
+    response: {
+      sponsors: arrayOf(object({
+        origin: text("Fonte ou link do patrocinador"),
+        url: text("Endereço da imagem"),
+        description: text("Descrição do patrocinador"),
+        UUID: text("UUID da imagem"),
+        id: number("ID do patrocinador"),
+      })),
+    },
+  }),
   authenticate(),
   wrapAsync(async (req, res) => {
     const { payload } = res.locals;
@@ -133,6 +165,16 @@ routes.post(
 
 routes.post(
   "/uploadSponsorPicture",
+  describeRoute({
+    summary: "Cria um patrocinador a partir da imagem",
+    description: "Depois do envio, use `/lists/updateSponsor` para gravar descrição e fonte.",
+    upload: true,
+    response: {
+      id: number("ID do patrocinador"),
+      UUID: text("UUID da imagem"),
+      url: text("Endereço da imagem"),
+    },
+  }),
   authenticate(),
   wrapAsync(async (req, res) => {
     const localSource = await ResourceRepository.saveLocal(req);
@@ -149,6 +191,11 @@ routes.post(
 
 routes.post(
   "/deleteSponsor/:id",
+  describeRoute({
+    summary: "Exclui um patrocinador",
+    params: { id: "ID do patrocinador" },
+    errors: ["ERR_NOT_FOUND"],
+  }),
   authenticate([UserRolesEnum.ADMIN]),
   wrapAsync(async (req, res) => {
     const { id } = req.params;
@@ -162,17 +209,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /lists/update Altera o valor de uma entrada da lista
- * @apiName update
- * @apiGroup Lists
- * @apiparam {String} listName Nome da lista
- * @apiParam {Number} id Id da entrada
- * @apiParam {Number} name Novo nome da entrada
- * @apiSuccess {Object} role Objeto com os dados da papel
- */
 routes.post(
   "/update",
+  describeRoute({
+    summary: "Altera o nome de uma entrada",
+    params: { listName, id: "ID da entrada", name: { description: "Novo nome da entrada", example: "Opereta" } },
+    response: ref("ListEntry"),
+  }),
   authenticate(),
   validateRequest({
     listName: Joi.string().valid(Object.keys(availableModels)).required(),
@@ -189,16 +232,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /lists/delete Remove uma entrada de uma lista
- * @apiName delete
- * @apiGroup Lists
- * @apiparam {String} listName Nome da lista
- * @apiParam {Number} id Id do elemento a ser removido
- * @apiSuccess {Boolean} success Resultado da exclusão
- */
 routes.post(
   "/delete",
+  describeRoute({
+    summary: "Exclui uma entrada de uma lista",
+    params: { listName, id: "ID da entrada" },
+    errors: ["ERR_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     listName: Joi.string().valid(Object.keys(availableModels)).required(),
@@ -215,15 +255,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /lists/getEntries Lista as entradas de uma lista
- * @apiName getEntries
- * @apiGroup Lists
- * @apiparam {String} listName Nome da lista
- * @apiSuccess {Object} entries Entradas da lista
- */
 routes.post(
   "/getEntries",
+  describeRoute({
+    summary: "Lista as entradas de uma lista",
+    params: { listName },
+    response: { entries: arrayOf(ref("ListEntry")) },
+  }),
   authenticate(),
   validateRequest({
     listName: Joi.string().valid(Object.keys(availableModels)).required(),
@@ -237,14 +275,26 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /lists/getSearchEntries Lista as entradas necessárias para a busca de peças
- * @apiName getSearchEntries
- * @apiGroup Lists
- * @apiSuccess {Object} entries Entradas da lista
- */
 routes.post(
   "/getSearchEntries",
+  describeRoute({
+    summary: "Lista as opções dos filtros de busca",
+    description: "Reúne, em uma só chamada, as opções usadas em `/search/presentations` e `/search/people`.",
+    response: {
+      genres: arrayOf(idAndName),
+      roles: arrayOf(idAndName),
+      nationalities: arrayOf(idAndName),
+      languages: arrayOf(idAndName),
+      companies: arrayOf(idAndName),
+      theaters: arrayOf(idAndName),
+      plays: arrayOf(idAndName),
+      jobs: {
+        type: "object",
+        description: "Pessoas agrupadas pelo nome da profissão principal",
+        additionalProperties: arrayOf(idAndName),
+      },
+    },
+  }),
   wrapAsync(async (req, res) => {
     const [
       genres,
@@ -291,14 +341,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /lists/getNationalitiesPresentation Lista as entradas necessárias para a busca de peças
- * @apiName getNationalitiesPresentation
- * @apiGroup Lists
- * @apiSuccess {Object} nationalitiesPresentation Nacionalidades da lista
- */
 routes.post(
   "/getNationalitiesPresentation",
+  describeRoute({
+    summary: "Lista as nacionalidades usadas em peças e companhias",
+    response: {
+      nationalitiesPlay: arrayOf(nationalityOption, "Nacionalidades com ao menos uma peça"),
+      nationalitiesCompany: arrayOf(nationalityOption, "Nacionalidades com ao menos uma companhia"),
+    },
+  }),
   wrapAsync(async (req, res) => {
     const nationalitiesPlay = await getConnection()("Play")
       .select(
@@ -325,14 +376,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /lists/getNationalitiesPerson Lista as entradas necessárias para a busca de peças
- * @apiName getNationalitiesPerson
- * @apiGroup Lists*
- * @apiSuccess {Object} nationalitiesPerson Nacionalidades da lista
- */
 routes.post(
   "/getNationalitiesPerson",
+  describeRoute({
+    summary: "Lista as nacionalidades usadas em pessoas",
+    response: { nationalitiesPerson: arrayOf(nationalityOption) },
+  }),
   wrapAsync(async (req, res) => {
     const nationalitiesPersonSearch = await getConnection()("Person")
       .select(
@@ -352,6 +401,16 @@ routes.post(
 
 routes.post(
   "/getSponsors",
+  describeRoute({
+    summary: "Lista os patrocinadores para o site",
+    response: {
+      sponsors: arrayOf(object({
+        url: text("Endereço da imagem"),
+        description: text("Descrição do patrocinador"),
+        origin: text("Fonte ou link do patrocinador"),
+      })),
+    },
+  }),
   wrapAsync(async (req, res) => {
     const sponsors = await ResourceBaseRepo.find({
       sponsor: true,

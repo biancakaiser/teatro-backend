@@ -7,7 +7,13 @@ const RateLimit = require("express-rate-limit");
 
 const Person = require("../_model/person.model");
 
-const { wrapAsync, authenticate, validateRequest } = require("./middleware");
+const {
+  wrapAsync, authenticate, validateRequest, describeRoute,
+} = require("./middleware");
+const fields = require("../swagger/fields");
+const {
+  ref, text, number, object, arrayOf, extend,
+} = require("../swagger/helpers");
 const { GenderEnum } = require("../entities/person.entity");
 const {
   PersonBaseRepo,
@@ -39,33 +45,14 @@ routes.use(personAPILimiter);
 
 module.exports = routes;
 
-/**
- * @api {post} /person/create Cria uma nova pessoa
- *
- * @apiName create
- * @apiGroup Person
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {Number} visible Visibilidade da pessoa
- * @apiParam {String} civilName Nome civil
- * @apiParam {String} artistName Nome artistico
- * @apiParam {String} gender Genêro da pessoa
- * @apiParam {String} race Raça da pessoa
- * @apiParam {Number} roleId <code>ID</code> da profissão principal
- * @apiParam {String} expertise Funções desempenhadas
- * @apiParam {Number} nationalityId Nacionalidade da pessoa
- * @apiParam {String} birthDate Data de aniversário
- * @apiParam {String} birthPlace Local de nascimento
- * @apiParam {String} deathDate Data da morte
- * @apiParam {String} deathPlace Local da morte
- * @apiParam {String} personalPath Descrição da vida pessoal
- * @apiParam {String} professionalPath Descrição da vida profissional
- * @apiParam {String} notes Notas sobre a pessoa
- * @apiParam {String} bibliography Bibliografia
- * @apiParam {String} citation Citações
- * @apiSuccess {Object} newPerson Objeto com os dados da pessoa
- */
 routes.post(
   "/create",
+  describeRoute({
+    summary: "Cria uma pessoa",
+    description: "O `id` da nova pessoa volta nulo na resposta.",
+    params: fields.person,
+    response: { newPerson: ref("Person") },
+  }),
   authenticate(),
   validateRequest({
     visible: Joi.number().allow(null),
@@ -105,15 +92,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/getInfo Informações de uma pessoa
- * @apiName getInfo
- * @apiGroup Person
- * @apiParam {Number} personId <code>ID</code> da pessoa
- * @apiSuccess {Object} person Objeto com os dados da pessoa
- */
 routes.post(
   "/getInfo",
+  describeRoute({
+    summary: "Consulta os dados de uma pessoa",
+    description: "Para incluir fotos, concepções e trabalhos, use `/person/getRecord`.",
+    params: { personId: "ID da pessoa" },
+    response: { person: ref("Person") },
+    errors: ["ERR_API_PERSON_NOT_FOUND"],
+  }),
   validateRequest({
     personId: JoiEntityId,
   }),
@@ -125,34 +112,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/update Cria uma nova pessoa
- *
- * @apiName update
- * @apiGroup Person*
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {Number} personId <code>ID</code> da pessoa
- * @apiParam {Number} visible Visibilidade da pessoa
- * @apiParam {String} civilName Nome civil
- * @apiParam {String} artistName Nome artistico
- * @apiParam {String} gender Genêro da pessoa
- * @apiParam {String} race Raça da pessoa
- * @apiParam {Number} roleId <code>ID</code> da profissão principal
- * @apiParam {String} expertise Funções desempenhadas
- * @apiParam {String} nationality Nacionalidade da pessoa
- * @apiParam {String} birthDate Data de aniversário
- * @apiParam {String} deathDate Data da morte
- * @apiParam {String} deathPlace Local da morte
- * @apiParam {String} personalPath Descrição da vida pessoal
- * @apiParam {String} professionalPath Descrição da vida profissional
- * @apiParam {String} notes Notas sobre a pessoa
- * @apiParam {String} bibliography Bibliografia
- * @apiParam {String} citation Citações
- *
- * @apiSuccess {Object} person Objeto com os novos dados da pessoa
- */
 routes.post(
   "/update",
+  describeRoute({
+    summary: "Altera uma pessoa",
+    description: "Só os campos enviados são alterados.",
+    params: { personId: "ID da pessoa", ...fields.person },
+    response: { person: ref("Person") },
+    errors: ["ERR_API_PERSON_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     personId: JoiEntityId.required(),
@@ -193,18 +161,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/uploadPicture/:personId Retorna informações de um teatro
- *
- * @apiName uploadPicture
- * @apiGroup Person
- *
- * @apiParam {Number} personId <code>ID</code> da pessoa
- *
- * @apiSuccess {String} url Url da foto
- */
 routes.post(
   "/uploadPicture/:personId",
+  describeRoute({
+    summary: "Envia uma foto da pessoa",
+    params: { personId: "ID da pessoa" },
+    upload: true,
+    response: { UUID: text("UUID da foto"), url: text("Endereço da foto") },
+    errors: ["ERR_API_PERSON_NOT_FOUND"],
+  }),
   authenticate(),
   wrapAsync(async (req, res) => {
     const { personId } = req.params;
@@ -221,19 +186,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/removePicture Remove fotos de uma pessoa
- *
- * @apiName removePicture
- * @apiGroup Person
- *
- * @apiParam {Number} personId <code>ID</code> da pessoa
- * @apiParam {String} UUID UUID da foto
- *
- * @apiSuccess {Boolean} success Confirmação de exclusão
- */
 routes.post(
   "/removePicture",
+  describeRoute({
+    summary: "Remove uma foto da pessoa",
+    params: { personId: "ID da pessoa", UUID: "UUID da foto" },
+  }),
   authenticate(),
   validateRequest({
     personId: JoiEntityId,
@@ -248,18 +206,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/delete Deleta uma pessoa
- *
- * @apiName delete
- * @apiGroup Person
- *
- * @apiParam {String} personId <code>ID</code> do teatro
- *
- * @apiSuccess {Boolean} success Sucesso ao deletar
- */
 routes.post(
   "/delete",
+  describeRoute({
+    summary: "Exclui uma pessoa",
+    params: { personId: "ID da pessoa" },
+    errors: ["ERR_API_PERSON_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     personId: JoiEntityId,
@@ -275,19 +228,14 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/addRole Adiciona um tipo a pessoa
- *
- * @apiName addRole
- * @apiGroup Person
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} name Nome do tipo
- *
- * @apiSuccess {Boolean} success COnfirmação de sucesso
- */
 routes.post(
   "/addRole",
+  describeRoute({
+    summary: "Cadastra uma função",
+    description: "Se já existir uma função com esse nome, devolve o ID dela. Não vincula a função a uma pessoa: para isso, use `/person/addJob`.",
+    params: { name: { description: "Nome da função", example: "Cenógrafo" } },
+    response: { roleId: number("ID da função") },
+  }),
   authenticate(),
   validateRequest({
     name: Joi.string().required(),
@@ -306,21 +254,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/addJob Adiciona uma ocupação a pessoa
- * @apiName addJob
- * @apiGroup Person
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} firstDate Data de inicio
- * @apiParam {String} lastDate Data final
- * @apiParam {Number} personId <code>ID</code> da pessoa
- * @apiParam {Number} companyId <code>ID</code> da companhia
- * @apiParam {Number} roleId <code>ID</code> da ocupação
- * @apiSuccess {Number} jobId <code>ID</code> do novo trabalho
- * @apiError {String} ERR_API_PERSON_NOT_FOUND Pessoa não encontrada
- */
 routes.post(
   "/addJob",
+  describeRoute({
+    summary: "Adiciona um trabalho à pessoa",
+    description: "Vincula a pessoa a uma companhia, em determinada função. O `jobId` volta nulo na resposta.",
+    params: fields.job,
+    response: { jobId: number("ID do trabalho", { nullable: true }) },
+    errors: ["ERR_API_PERSON_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     firstDate: Joi.date().allow(null),
@@ -357,15 +299,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/removeJob Remove um trabalho
- * @apiName removeJob
- * @apiGroup Person
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {Number} <code>ID</code> do job
- */
 routes.post(
   "/removeJob",
+  describeRoute({
+    summary: "Remove um trabalho",
+    params: { jobId: "ID do trabalho" },
+  }),
   authenticate(),
   validateRequest({
     jobId: JoiEntityId,
@@ -377,15 +316,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/updateJob Atualiza um trabalho
- * @apiName updateJob
- * @apiGroup Person
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {Number} <code>ID</code> do job
- */
 routes.post(
   "/updateJob",
+  describeRoute({
+    summary: "Altera as datas de um trabalho",
+    params: { jobId: "ID do trabalho", firstDate: fields.job.firstDate, lastDate: fields.job.lastDate },
+    example: { jobId: 1, firstDate: "1950-01-31", lastDate: "1955-01-31" },
+  }),
   authenticate(),
   validateRequest({
     jobId: JoiEntityId,
@@ -416,22 +353,20 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/getRecord Retorna todas as informações sobre uma pessoa
- *
- * @apiName getRecord
- * @apiGroup Person
- *
- * @apiParam {Number} personId <code>ID</code> da pessoa
- *
- * @apiSuccess {Object} person Objeto com os dados da pessoa
- * @apiSuccess {Object} pictures Objeto com as urls das fotos da pessoa
- * @apiSuccess {Object} jobs Objeto com os dados dos trabalhos da pessoa
- *
- * @apiError {String} ERR_API_PERSON_NOT_FOUND Pessoa não encontrada
- */
 routes.post(
   "/getRecord",
+  describeRoute({
+    summary: "Consulta a ficha completa de uma pessoa",
+    description: "Inclui fotos, concepções (participação em peças) e trabalhos em companhias.",
+    params: { personId: "ID da pessoa" },
+    response: {
+      person: extend("Person", { nationality: text("Nome da nacionalidade") }),
+      pictures: arrayOf(ref("Picture")),
+      conceptions: arrayOf(extend("Conception", { play: ref("Play"), role: ref("ListEntry") })),
+      jobs: arrayOf(extend("Job", { company: ref("Company"), role: ref("ListEntry") })),
+    },
+    errors: ["ERR_API_PERSON_NOT_FOUND"],
+  }),
   validateRequest({
     personId: JoiEntityId,
   }),
@@ -487,16 +422,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/getAll Retorna todas as pessoas
- *
- * @apiName getAll
- * @apiGroup Person
- *
- * @apiSuccess {Object} persons Objeto com as pessoas
- */
 routes.post(
   "/getAll",
+  describeRoute({
+    summary: "Lista as pessoas",
+    description: "Devolve todos os campos. Se bastarem os nomes, use `/person/getAllNames`, mais leve.",
+    response: { persons: arrayOf(ref("Person")) },
+  }),
   wrapAsync(async (req, res) => {
     const persons = await PersonBaseRepo.find();
 
@@ -504,14 +436,18 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /person/getAllNames Retorna todos os nomes e ids das pessoas
- * @apiName getAllNames
- * @apiGroup Person
- * @apiSuccess {Object} persons Objeto com os nomes e ids das pessoas
- */
 routes.post(
   "/getAllNames",
+  describeRoute({
+    summary: "Lista os nomes das pessoas",
+    response: {
+      people: arrayOf(object({
+        id: number("ID da pessoa"),
+        artistName: text("Nome artístico"),
+        civilName: text("Nome civil"),
+      })),
+    },
+  }),
   wrapAsync(async (req, res) => {
     const people = await PersonBaseRepo.find({}, [
       "id",

@@ -216,6 +216,7 @@ chmod 600 /var/www/teatro-backend/.env
 | `PORT` | `app_config.js` | Porta interna em que a API escuta. Padrão: 8089. Se mudar, ajuste também o proxy (passo 1.12). |
 | `TYPEORM_HOST`, `TYPEORM_PORT`, `TYPEORM_USERNAME`, `TYPEORM_PASSWORD`, `TYPEORM_DATABASE` | `app_config.js` | Conexão com o MySQL. Apesar do prefixo "TYPEORM", o projeto usa knex, não TypeORM. |
 | `PROD_URL`, `DEV_URL`, `LOCAL_URL` | `app_config.js` | URL pública da API em cada ambiente. Entra nos links gerados pela API (link de confirmação de e-mail, URL de arquivos locais). O `NODE_ENV` define qual delas é usada. |
+| `SWAGGER_ENABLED` | `app_config.js` | Opcional. Com `true`, liga a documentação da API (`/v1/docs`) em Prod. Nos ambientes `dev`, `local` e `test` ela já fica ligada. |
 | `STORAGE_USER_ID` | `upload.js` | Account ID do Cloudflare. Monta o endpoint `https://<ID>.r2.cloudflarestorage.com`. |
 | `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` | `upload.js` | Credenciais do bucket. **Sem elas, os uploads falham.** |
 | `STORAGE_BUCKET_NAME` | `upload.js` | Nome do bucket (padrão: `teatromusicadosp`). |
@@ -241,7 +242,7 @@ npm ci --omit=dev
 npm ci
 ```
 
-Por que a diferença: em Prod basta o necessário para rodar a API. Em Dev, as dependências de desenvolvimento (`nodemon`, `mocha`, `eslint`, `apidoc`, `cross-env`) permitem rodar `npm run eslint`, `npm run apidoc` e os demais scripts da Parte 3 direto no servidor.
+Por que a diferença: em Prod basta o necessário para rodar a API. Em Dev, as dependências de desenvolvimento (`nodemon`, `mocha`, `eslint`, `cross-env`) permitem rodar `npm run eslint`, `npm run test:docs` e os demais scripts da Parte 3 direto no servidor.
 
 > ⚠️ Com `--omit=dev`, os scripts `npm start` e `npm run prod` **não funcionam**, porque dependem do `cross-env` e do `nodemon`, que são dependências de desenvolvimento. Isso não é um problema: neste tutorial o PM2 executa o `server.js` diretamente (passo 1.10).
 
@@ -674,7 +675,7 @@ Os scripts são executados com `npm run <nome>` (ou `npm start` / `npm test`), *
 | `launchpad` | `cross-env NODE_ENV=launchpad pm2 start server.js --name 'teatro' ...` | Legado. Não usar | Sim |
 | `prod` | `cross-env NODE_ENV=prod pm2 start server.js --name 'teatro' ...` | Sobe a API em produção com o PM2 local | Sim (`cross-env`) |
 | `pm2` | `pm2` (cópia local do projeto) | Atalho para o PM2 instalado no projeto | Não |
-| `apidoc` | `apidoc -i api/ -o apidoc/` | Gera a documentação HTML da API | Sim |
+| `test:docs` | `mocha --exit test/docs/openapi.test.js` | Verifica se a documentação da API acompanha as rotas | Sim |
 | `eslint` | `eslint --ignore-path .gitignore .` | Verifica o padrão de código | Sim |
 
 ### `npm start`: desenvolvimento local
@@ -742,19 +743,27 @@ npm run pm2 -- logs teatro
 
 Executa a cópia do PM2 instalada em `node_modules`. Só faz sentido para gerenciar processos iniciados por `npm run prod` ou `npm run launchpad`. Com o setup deste tutorial, use o `pm2` global diretamente.
 
-### `npm run apidoc`: documentação da API
+### `npm run test:docs`: documentação da API
+
+A documentação é uma página **Swagger UI** servida pela própria API. Não há nada para gerar: com a API rodando, abra `/v1/docs` no navegador.
+
+| Ambiente | Endereço |
+|---|---|
+| Máquina local | `http://localhost:8089/v1/docs` |
+| VM de Dev | o domínio de Dev seguido de `/v1/docs` |
+| VM de Prod | desligada (responde 404). Para ligar, coloque `SWAGGER_ENABLED=true` no `.env` e reinicie a API |
+
+O documento OpenAPI, que pode ser importado no Postman ou no Insomnia, fica em `/v1/docs/openapi.json`.
+
+> ⚠️ O botão *Execute* da página envia requisições reais, que alteram o banco do ambiente aberto.
+
+Os campos e as permissões são lidos do código das rotas. Os textos ficam no `describeRoute()` de cada rota, em `api/`. Depois de criar ou alterar uma rota, rode:
 
 ```bash
-npm run apidoc
+npm run test:docs
 ```
 
-Lê os comentários `@api...` dos arquivos em `api/` e gera um site HTML estático na pasta `apidoc/`, que está no `.gitignore`. Abra `apidoc/index.html` no navegador para consultar as rotas, parâmetros e permissões. Para ver a documentação gerada na VM de Dev, copie a pasta para a sua máquina:
-
-```bash
-scp -r USUARIO@IP_DA_VM_DE_DEV:/var/www/teatro-backend/apidoc ./apidoc
-```
-
-> ⚠️ **Estado atual:** a geração falha com `Empty parser result` por causa de dois comentários em `api/person.api.js` (linhas 365 e 385): `@apiParam {Number} <code>ID</code> do job`, que não informam o nome do parâmetro. Corrija para algo como `@apiParam {Number} id <code>ID</code> do job`.
+O comando falha se alguma rota ou campo estiver sem descrição. Ele **não usa o banco de dados**, então pode ser executado em qualquer máquina com as dependências de desenvolvimento.
 
 ### `npm run eslint`: padrão de código
 

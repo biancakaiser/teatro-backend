@@ -5,12 +5,13 @@ const packageInfo = require("./package.json");
 const { version, name } = packageInfo;
 const majorVersion = version.split(".")[0];
 // configurações da aplicação
+const environment = process.env.NODE_ENV || process.argv[2] || "local";
 const config = {
   name,
   version,
   majorVersion,
   commit: process.env.GIT_COMMIT || process.argv[4] || "local",
-  environment: process.env.NODE_ENV || process.argv[2] || "local",
+  environment,
   server: {
     // configurações do servidor
     path: `/v${majorVersion}`,
@@ -29,6 +30,10 @@ const config = {
     database: process.env.TYPEORM_DATABASE,
   },
   sync: false,
+  docs: {
+    // Swagger UI em /v1/docs: ligada fora de produção; em prod, só com SWAGGER_ENABLED=true
+    enabled: process.env.SWAGGER_ENABLED === "true" || ["dev", "local", "test"].includes(environment),
+  },
 };
 
 module.exports = {

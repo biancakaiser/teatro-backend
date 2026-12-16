@@ -17,7 +17,13 @@ const {
   ResourceRelationBaseRepo,
 } = require("../repositories/repositories");
 
-const { wrapAsync, authenticate, validateRequest } = require("./middleware");
+const {
+  wrapAsync, authenticate, validateRequest, describeRoute,
+} = require("./middleware");
+const fields = require("../swagger/fields");
+const {
+  ref, text, arrayOf, extend,
+} = require("../swagger/helpers");
 const { Responsible } = require("../entities/responsible.entity");
 const { flattenEntities } = require("../core/utils/objects");
 const { Person } = require("../entities/person.entity");
@@ -36,31 +42,14 @@ routes.use(theaterAPILimiter);
 
 // ///////////////////////////////////////////////////////////////////////
 
-/**
- * @api {post} /theater/create Cria um novo teatro
- *
- * @apiName create
- * @apiGroup Theater
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} name Nome do teatro
- * @apiParam {String} foundationAddress Endereço original
- * @apiParam {String} foundationDate Data de fundação
- * @apiParam {String} neighborhood Área do teatro
- * @apiParam {String} currentAddress Endereço atual
- * @apiParam {String} dissolutionDate Data do fechamento
- * @apiParam {String} dissolutionReason Razão para o fechamento
- * @apiParam {Number} seatsNumber Número de acentos
- * @apiParam {String} kind Tipo des estáculos
- * @apiParam {String} history Histórico do teatro
- * @apiParam {String} notes Anotações sobre o teatro
- * @apiParam {String} bibliography Bibliografia
- * @apiParam {String} otherNames Outros nomes para o teatro
- *
- * @apiSuccess {Object} newTheater Objeto com os dados do novo teatro
- */
 routes.post(
   "/create",
+  describeRoute({
+    summary: "Cria um teatro",
+    description: "O `id` do novo teatro volta nulo na resposta.",
+    params: fields.theater,
+    response: { newTheater: ref("Theater") },
+  }),
   authenticate(),
   validateRequest({
     name: Joi.string().required(),
@@ -85,31 +74,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /theater/update Muda os dados de um teatro
- *
- * @apiName update
- * @apiGroup Theater
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {String} name Nome do teatro
- * @apiParam {String} foundationAddress Endereço original
- * @apiParam {String} foundationDate Data de fundação
- * @apiParam {String} neighborhood Área do teatro
- * @apiParam {String} currentAddress Endereço atual
- * @apiParam {String} dissolutionDate Data do fechamento
- * @apiParam {String} dissolutionReason Razão para o fechamento
- * @apiParam {Number} seatsNumber Número de acentos
- * @apiParam {String} kind Tipo des estáculos
- * @apiParam {String} history Histórico do teatro
- * @apiParam {String} notes Anotações sobre o teatro
- * @apiParam {String} bibliography Bibliografia
- * @apiParam {String} otherNames Outros nomes para o teatro
- *
- * @apiSuccess {Object} theater Objeto com os dados atualizados do teatro
- */
 routes.post(
   "/update",
+  describeRoute({
+    summary: "Altera um teatro",
+    description: "Só os campos enviados são alterados.",
+    params: { theaterId: "ID do teatro", ...fields.theater },
+    response: { theater: ref("Theater") },
+    errors: ["ERR_API_THEATER_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     theaterId: JoiEntityId.required(),
@@ -146,24 +119,16 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /theater/addResponsible Adiciona um responsável pelo teatro
- *
- * @apiName addResponsible
- * @apiGroup Theater
- *
- * @apiParam {String} token Token de acesso do usuário
- * @apiParam {Number} theaterId <code>ID</code> do teatro
- * @apiParam {number} personId <code>ID</code> da pessoa responsável
- * @apiParam {String} firstDate Data de inicio da responsabilidade
- * @apiParam {String} lastDate Data final
- * @apiParam {String=["OWNER", "TENANT", "BUSINESS", "MANAGER", "COMPANY"]} role Qual a função do responsável
- * @apiParam {String} name Nome do responsável
- *
- * @apiSuccess {Object} newResponsible Objeto com dados do responsávelno período
- */
 routes.post(
   "/addResponsible",
+  describeRoute({
+    summary: "Adiciona um responsável ao teatro",
+    description: "Sem `role`, é gravado como `TENANT`. A resposta traz uma lista com um item, e o `id` volta nulo.",
+    params: fields.responsible,
+    example: { theaterId: 1, personId: 1, role: "OWNER", firstDate: "1950-01-31" },
+    response: { newResponsible: arrayOf(ref("Responsible")) },
+    errors: ["ERR_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     theaterId: JoiEntityId,
@@ -188,17 +153,12 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /theater/removeResponsible Remove um responsável pelo teatro
- *
- * @apiName addResponsible
- * @apiGroup Theater
- *
- * @apiParam {String} token Token de acesso do usuário
- *  @apiParam {number} id Id do responsavel(responsabilidade)
- */
 routes.post(
   "/removeResponsible",
+  describeRoute({
+    summary: "Remove um responsável do teatro",
+    params: { id: "ID da responsabilidade (não é o ID da pessoa)" },
+  }),
   authenticate(),
   validateRequest({
     id: JoiEntityId.required(),
@@ -210,18 +170,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /theater/getInfo Retorna informações de um teatro
- *
- * @apiName getInfo
- * @apiGroup Theater
- *
- * @apiParam {Number} theaterId <code>ID</code> do teatro
- *
- * @apiSuccess {Object} theaterInfo Objeto com os dados do teatro
- */
 routes.post(
   "/getInfo",
+  describeRoute({
+    summary: "Consulta os dados de um teatro",
+    description: "Para incluir fotos e responsáveis, use `/theater/getRecord`.",
+    params: { theaterId: "ID do teatro" },
+    response: { theaterInfo: ref("Theater") },
+    errors: ["ERR_API_THEATER_NOT_FOUND"],
+  }),
   validateRequest({
     theaterId: JoiEntityId,
   }),
@@ -237,18 +194,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /theater/delete Deleta um teatro
- *
- * @apiName delete
- * @apiGroup Theater
- *
- * @apiParam {Number} theaterId <code>ID</code> do teatro
- *
- * @apiSuccess {Boolean} success Sucesso ao deletar
- */
 routes.post(
   "/delete",
+  describeRoute({
+    summary: "Exclui um teatro",
+    params: { theaterId: "ID do teatro" },
+    errors: ["ERR_API_THEATER_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     theaterId: JoiEntityId,
@@ -267,18 +219,15 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /theater/uploadPicture/:theaterId Retorna informações de um teatro
- *
- * @apiName uploadPicture
- * @apiGroup Theater
- *
- * @apiParam {Number} theaterId <code>ID</code> do teatro
- *
- * @apiSuccess {String} url Url da foto
- */
 routes.post(
   "/uploadPicture/:theaterId",
+  describeRoute({
+    summary: "Envia uma foto do teatro",
+    params: { theaterId: "ID do teatro" },
+    upload: true,
+    response: { UUID: text("UUID da foto"), url: text("Endereço da foto") },
+    errors: ["ERR_API_THEATER_NOT_FOUND"],
+  }),
   authenticate(),
   wrapAsync(async (req, res) => {
     const { theaterId } = req.params;
@@ -292,19 +241,13 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /theater/removePicture Remove fotos de um teatro
- *
- * @apiName removePicture
- * @apiGroup Theater
- *
- * @apiParam {Number} theaterId <code>ID</code> do teatro
- * @apiParam {String} UUID UUID da foto
- *
- * @apiSuccess {Boolean} success Confirmação de exclusão
- */
 routes.post(
   "/removePicture",
+  describeRoute({
+    summary: "Remove uma foto do teatro",
+    params: { theaterId: "ID do teatro", UUID: "UUID da foto" },
+    errors: ["ERR_API_THEATER_NOT_FOUND"],
+  }),
   authenticate(),
   validateRequest({
     theaterId: JoiEntityId,
@@ -320,16 +263,12 @@ routes.post(
   }),
 );
 
-/**
- * @api /theater/getAll Retorna todos os teatros
- *
- * @apiName getAll
- * @apiGroup Theater
- *
- * @apiSuccess {Object} theaters Objeto com as infrmações de todos os teatros cadastrados
- */
 routes.post(
   "/getAll",
+  describeRoute({
+    summary: "Lista os teatros",
+    response: { theaters: arrayOf(ref("Theater")) },
+  }),
   wrapAsync(async (req, res) => {
     const foundTheaters = await TheaterRepository.find({});
 
@@ -339,18 +278,19 @@ routes.post(
   }),
 );
 
-/**
- * @api {post} /theater/getRecord Retorna todas as informações de um teatro
- * @apiName getRecord
- * @apiGroup Theater
- * @apiParam {Number} theaterId <code>ID</code> do teatro
- * @apiSuccess {Object} theater Objeto com os dados do teatro
- * @apiSuccess {Object} pictures Objeto com os dados e url das fotos do teatro
- * @apiSuccess {Object} responsibles Objeto com todos que já foram responsaveis pelo teatro
- * @apiError {String} ERR_API_THEATER_NOT_FOUND Teatro não encontrado
- */
 routes.post(
   "/getRecord",
+  describeRoute({
+    summary: "Consulta a ficha completa de um teatro",
+    description: "Inclui fotos e responsáveis.",
+    params: { theaterId: "ID do teatro" },
+    response: {
+      theater: ref("Theater"),
+      pictures: arrayOf(ref("Picture")),
+      responsibles: arrayOf(extend("Responsible", { person: ref("Person") })),
+    },
+    errors: ["ERR_API_THEATER_NOT_FOUND"],
+  }),
   validateRequest({
     theaterId: JoiEntityId,
   }),
